@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">
+  <url>
+    <loc>https://woob.pages.dev/</loc>
+    <lastmod>2026-10-12</lastmod>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://woob.pages.dev/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://woob.pages.dev/en"/>
+    <priority>1.0</priority>
+  </url>
+  <url>
+    <loc>https://woob.pages.dev/confidentialite</loc>
+    <lastmod>2026-10-12</lastmod>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://woob.pages.dev/confidentialite"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://woob.pages.dev/privacy"/>
+    <priority>0.3</priority>
+  </url>
+  <url>
+    <loc>https://woob.pages.dev/cgu</loc>
+    <lastmod>2026-10-12</lastmod>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://woob.pages.dev/cgu"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://woob.pages.dev/terms"/>
+    <priority>0.3</priority>
+  </url>
+  <url>
+    <loc>https://woob.pages.dev/mentions-legales</loc>
+    <lastmod>2026-10-12</lastmod>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://woob.pages.dev/mentions-legales"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://woob.pages.dev/legal-notice"/>
+    <priority>0.3</priority>
+  </url>
+  <url>
+    <loc>https://woob.pages.dev/en</loc>
+    <lastmod>2026-10-12</lastmod>
+    <xhtml:link rel="alternate" hreflang="en" href="https://woob.pages.dev/en"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://woob.pages.dev/"/>
+    <priority>1.0</priority>
+  </url>
+  <url>
+    <loc>https://woob.pages.dev/privacy</loc>
+    <lastmod>2026-10-12</lastmod>
+    <xhtml:link rel="alternate" hreflang="en" href="https://woob.pages.dev/privacy"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://woob.pages.dev/confidentialite"/>
+    <priority>0.3</priority>
+  </url>
+  <url>
+    <loc>https://woob.pages.dev/terms</loc>
+    <lastmod>2026-10-12</lastmod>
+    <xhtml:link rel="alternate" hreflang="en" href="https://woob.pages.dev/terms"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://woob.pages.dev/cgu"/>
+    <priority>0.3</priority>
+  </url>
+  <url>
+    <loc>https://woob.pages.dev/legal-notice</loc>
+    <lastmod>2026-10-12</lastmod>
+    <xhtml:link rel="alternate" hreflang="en" href="https://woob.pages.dev/legal-notice"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://woob.pages.dev/mentions-legales"/>
+    <priority>0.3</priority>
+  </url>
+</urlset>

@@ -1,0 +1,7 @@
+# WOOB — https://woob.pages.dev
+User-agent: *
+Allow: /
+Disallow: /app
+Disallow: /app.html
+
+Sitemap: https://woob.pages.dev/sitemap.xml
