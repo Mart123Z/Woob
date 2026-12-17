@@ -120,6 +120,21 @@ const W3D_CSS = `
 .eq-item__link>.w3d-thumb{grid-row:span 2}
 .eq-pick .w3d-thumb{width:44px;height:44px;border-radius:10px;vertical-align:middle;margin-right:8px}
 `;
+// --- Thème épuré (src/theme.css) : barre du bas et titres -------------------------------
+// Onglets courts : Aujourd’hui · Séances · Salle · Profil ; titres de page assortis.
+const THEME_CSS = await readFile(join(root, 'src/theme.css'), 'utf8');
+patches.push(
+  ['thème : icône Séances', '{to:"/templates",icon:"layers",', '{to:"/templates",icon:"list",'],
+  ['thème : onglets (fr)', 'nav:{home:"Accueil",templates:"Templates",library:"Machines et exercices",', 'nav:{home:"Aujourd’hui",templates:"Séances",library:"Salle",'],
+  ['thème : onglets (en)', 'nav:{home:"Home",templates:"Templates",library:"Machines & exercises",', 'nav:{home:"Today",templates:"Workouts",library:"Gym",'],
+  ['thème : titre Séances (fr)', 'templates:{title:"Templates",subtitle:"Des séances', 'templates:{title:"Séances",subtitle:"Des séances'],
+  ['thème : titre Séances (en)', 'templates:{title:"Templates",subtitle:"Model', 'templates:{title:"Workouts",subtitle:"Model'],
+  ['thème : titre Salle (fr)', 'library:{title:"Machines et exercices",', 'library:{title:"Salle",'],
+  ['thème : titre Salle (en)', 'library:{title:"Machines & exercises",', 'library:{title:"Gym",'],
+  ['thème : couleur de la barre d’état', 'u?"#08090c":"#f3f4f7"', 'u?"#0c0e13":"#f4f5f8"'],
+  ['thème : accent par défaut', 'accentColor:"#2563EB"', 'accentColor:"#2F7BFF"'],
+  ['thème : pastille d’accent par défaut', 'const Bf=["#2563EB",', 'const Bf=["#2F7BFF",']
+);
 let app = await readFile(APP, 'utf8');
 for (const [name, from, to] of patches) {
   const count = app.split(from).length - 1;
@@ -128,7 +143,7 @@ for (const [name, from, to] of patches) {
 }
 await writeFile(APP, app);
 for (const css of ['assets/app-DrPZ9_qJ.css', 'assets/main-BVwJoy1V.css']) {
-  await writeFile(join(dist, css), (await readFile(join(dist, css), 'utf8')) + MARK_CSS + (css.startsWith('assets/app-') ? W3D_CSS : ''));
+  await writeFile(join(dist, css), (await readFile(join(dist, css), 'utf8')) + MARK_CSS + (css.startsWith('assets/app-') ? W3D_CSS + THEME_CSS : ''));
 }
 
 // --- 3 et 4. Compilation ---------------------------------------------------------------

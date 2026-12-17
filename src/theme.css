@@ -1,0 +1,145 @@
+/* WOOB : thème épuré (« plus pro, Apple-like »)
+   Ajouté par scripts/build.mjs à la fin de assets/app-*.css, donc il passe après les styles d'origine.
+   Principes : fond doux, cartes blanches sans bordure, une seule action principale en encre,
+   le rouge / vert / bleu du ruban réservés aux données, barre du bas flottante et translucide. */
+
+/* --- Couleurs et rayons ------------------------------------------------------------- */
+:root {
+  --bg: #f4f5f8;
+  --surface: #ffffff;
+  --surface-2: #eef0f3;
+  --surface-3: #e4e6eb;
+  --fg: #0c0e13;
+  --fg-muted: #5b6170;
+  --fg-subtle: #646a78;
+  --border: #e6e8ec;
+  --border-strong: #cdd1d8;
+  --ink: #0c0e13;
+  --ink-fg: #ffffff;
+  --hairline: #e6e8ec;
+  --radius-md: 14px;
+  --radius-lg: 22px;
+  --radius-xl: 28px;
+  --shadow-card: 0 1px 2px rgba(12, 14, 19, .04), 0 8px 24px rgba(12, 14, 19, .05);
+  --glass-bg: rgba(255, 255, 255, .78);
+  --glass-border: rgba(12, 14, 19, .06);
+  --glass-blur: saturate(180%) blur(24px);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme=light]) {
+    --bg: #0c0e13; --surface: #161a22; --surface-2: #1e232d; --surface-3: #2a303c;
+    --fg: #f4f5f8; --fg-muted: #9aa1af; --fg-subtle: #8a91a0; --border: #262b36; --border-strong: #3a404d;
+    --ink: #f4f5f8; --ink-fg: #0c0e13; --hairline: #262b36;
+    --shadow-card: none;
+    --glass-bg: rgba(28, 32, 41, .78); --glass-border: rgba(255, 255, 255, .08);
+  }
+}
+:root[data-theme=dark] {
+  --bg: #0c0e13; --surface: #161a22; --surface-2: #1e232d; --surface-3: #2a303c;
+  --fg: #f4f5f8; --fg-muted: #9aa1af; --fg-subtle: #8a91a0; --border: #262b36; --border-strong: #3a404d;
+  --ink: #f4f5f8; --ink-fg: #0c0e13; --hairline: #262b36;
+  --shadow-card: none;
+  --glass-bg: rgba(28, 32, 41, .78); --glass-border: rgba(255, 255, 255, .08);
+}
+@media (prefers-reduced-transparency: reduce) {
+  :root, :root[data-theme=dark] { --glass-bg: var(--surface); --glass-blur: none }
+}
+
+body { background: var(--bg); -webkit-font-smoothing: antialiased }
+
+/* --- Titres -------------------------------------------------------------------------- */
+.page { gap: 28px }
+.page-title {
+  font-family: var(--font-display); font-size: 2.125rem; font-weight: 800; font-stretch: 108%;
+  letter-spacing: -.01em; line-height: 1.1;
+}
+.eyebrow { font-size: .8125rem; letter-spacing: .06em; text-transform: uppercase; color: var(--fg-subtle) }
+.card-title, .calendar__title { font-size: 1.25rem; font-weight: 700; letter-spacing: -.005em }
+
+/* --- Cartes : blanches, sans bordure, ombre très douce ---------------------------------- */
+.card, .plan-card, .player__exercise {
+  border-color: transparent; border-radius: var(--radius-lg); box-shadow: var(--shadow-card);
+}
+.plan-card:hover { border-color: transparent; box-shadow: 0 2px 4px rgba(12, 14, 19, .05), 0 14px 32px rgba(12, 14, 19, .08) }
+.plan-card__name { font-weight: 800 }
+
+/* --- Boutons : une seule action principale, en encre ------------------------------------- */
+.btn { font-weight: 600; border-radius: 14px }
+.btn--md { min-height: 46px }
+.btn--lg { min-height: 52px }
+.btn--sm { border-radius: 10px }
+.btn--primary, .icon-btn--primary { background: var(--ink); color: var(--ink-fg) }
+.btn--primary:hover:not(:disabled), .icon-btn--primary:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--ink) 86%, var(--bg)); color: var(--ink-fg);
+}
+.btn--secondary { background: var(--surface-2); border-color: transparent }
+.btn--secondary:hover:not(:disabled) { background: var(--surface-3) }
+.icon-btn--primary { border-radius: 50% }
+
+/* --- Champs, sélecteurs et onglets segmentés ------------------------------------------- */
+.input { border-radius: 12px; border-color: var(--border) }
+.segmented { border: 0; border-radius: 10px; padding: 2px; background: var(--surface-2) }
+.segmented__item { border-radius: 8px; min-height: 34px; font-weight: 500; color: var(--fg-muted) }
+.segmented__item.is-active { font-weight: 600; box-shadow: 0 1px 3px rgba(12, 14, 19, .12) }
+.chip { font-weight: 500; color: var(--fg); border-color: var(--border) }
+.chip.is-active { background: var(--ink); color: var(--ink-fg); border-color: var(--ink); font-weight: 600 }
+
+/* --- Calendrier : jours sans boîtes grises ---------------------------------------------- */
+.calendar__day { background: transparent; border-radius: 12px; aspect-ratio: 1 / .9 }
+.calendar__day:hover { background: var(--surface-2) }
+.calendar__day.is-selected { box-shadow: none; background: var(--surface-2) }
+.calendar__day.is-today .calendar__num { background: var(--ink); color: var(--ink-fg) }
+.calendar__today { border: 0; background: var(--surface-2); border-radius: 10px }
+.calendar__wd { font-weight: 600; color: var(--fg-subtle) }
+
+/* --- Listes et indicateurs --------------------------------------------------------------- */
+.kpi { background: transparent; border-radius: 0; padding: 4px 12px; border-left: 1px solid var(--hairline) }
+.kpis .kpi:first-child { border-left: 0; padding-left: 0 }
+.kpis--row .kpi { background: var(--surface); border: 0; border-radius: var(--radius-md); box-shadow: var(--shadow-card); padding: 12px 14px }
+.kpi dd { font-family: var(--font-display); font-size: 1.5rem; font-weight: 800; font-stretch: 106% }
+.day-item { border: 0; border-left: 4px solid var(--planned); background: var(--surface-2); border-radius: 14px }
+.day-item--completed { border-left-color: var(--green) }
+.day-item--missed { border-left-color: var(--red) }
+.badge { font-weight: 600 }
+.avatar { background: var(--ink); color: var(--ink-fg) }
+.gym-card.is-active { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink), var(--shadow-card) }
+
+/* --- En-tête mobile : léger, translucide ------------------------------------------------- */
+.gym-switch { background: transparent; padding: 0 4px; color: var(--fg); font-weight: 500 }
+@media (max-width: 900px) {
+  .topbar { background: color-mix(in srgb, var(--bg) 80%, transparent); box-shadow: none; border: 0; border-bottom: 1px solid var(--hairline) }
+  .topbar .gym-switch { max-width: 46vw }
+
+  /* --- Barre du bas : capsule flottante, 4 mots courts --------------------------------- */
+  .tabbar {
+    left: 50%; right: auto; transform: translateX(-50%);
+    width: min(342px, calc(100% - 32px)); bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+    border-radius: 32px; padding: 6px;
+    background: var(--glass-bg); border: 1px solid var(--glass-border);
+    box-shadow: 0 10px 30px rgba(12, 14, 19, .12);
+  }
+  .tabbar__link {
+    min-height: 50px; border-radius: 26px; gap: 3px; background: transparent;
+    font-size: .6875rem; font-weight: 500; color: var(--fg-subtle);
+  }
+  .tabbar__link.is-active { background: transparent; color: var(--fg); font-weight: 600 }
+  .tabbar__link.is-active svg { color: var(--fg); stroke-width: 2.4 }
+  .main { padding-bottom: calc(110px + env(safe-area-inset-bottom, 0px)) }
+}
+:root[data-theme=dark] .tabbar { box-shadow: 0 10px 30px rgba(0, 0, 0, .45) }
+
+/* --- Séance en cours : mode focus ------------------------------------------------------- */
+.player__exname { font-family: var(--font-display); font-weight: 800; font-stretch: 106% }
+.player__rx { color: var(--fg) }
+.seg { height: 4px; border-radius: 2px }
+.seg.is-current { outline: 0; background: var(--ink) }
+.set-row.is-done { background: transparent }
+.set-row.is-done .set-row__n { color: var(--green) }
+.player__nav { border-radius: 28px }
+
+/* --- 3D (machines et bonhomme) : fond calme, coins assortis ----------------------------- */
+.w3d { border-radius: var(--radius-lg) }
+.w3d-card { border-radius: var(--radius-lg) }
+.w3d-thumb { border-radius: 14px }
+.input--set { background: var(--surface-2); border-color: transparent; font-variant-numeric: tabular-nums }
+.input--set:focus { background: var(--surface) }
