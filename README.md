@@ -18,7 +18,10 @@ dans le profil. Français et anglais, thème clair ou sombre.
 2. **Règles Firestore** : console Firebase du projet `foatch-29f8d` › **Firestore Database › Règles** :
    remplace le contenu par celui de [`firestore.rules`](firestore.rules) (il contient les règles de Foatch **et** de WOOB),
    puis **Publier**. Sans ça, WOOB ne peut pas enregistrer les données.
-3. **Domaine autorisé** : `mart123z.github.io` est déjà autorisé pour Foatch (Authentication › Paramètres › Domaines autorisés), rien à faire.
+3. **Compte admin** : mets ton adresse dans `ADMIN_EMAILS` ([`src/firebase-config.js`](src/firebase-config.js)) **et** à la place de
+   `ADMIN_EMAIL_A_REMPLIR` dans [`firestore.rules`](firestore.rules) (puis republie les règles). L'admin gère le catalogue de machines
+   et d'exercices (visible par tous), répond aux tickets, voit la liste des comptes, peut promouvoir un autre admin ou désactiver un compte.
+4. **Domaine autorisé** : `mart123z.github.io` est déjà autorisé pour Foatch (Authentication › Paramètres › Domaines autorisés), rien à faire.
 
 ## Comment c'est construit
 
@@ -52,6 +55,9 @@ puis `WOOB_EMULATOR=1 SITE_URL=http://127.0.0.1:5173 npm run build`.
 | `woob/{uid}/scheduled/{id}` | séances planifiées (calendrier) | propriétaire |
 | `woob/{uid}/sessions/{id}` | séances réalisées (+ champs `status`, `startedAt`, `finishedAt`, `durationSec`, `category` lisibles par Foatch) | propriétaire |
 | `woob/{uid}/shares/{id}`, `woobShares/{jeton}` | liens de partage (7 jours) | lecture par lien, écriture propriétaire |
+| `woobTickets/{id}` | demandes au support | auteur + admin |
+| `woobCatalog/overrides` | machines et exercices modifiés par l'admin | lecture : tous les comptes ; écriture : admin |
+| `woobRoles/{uid}`, `woobBans/{uid}` | admins promus, comptes désactivés | admin |
 
 Foatch garde ses données sous `users/{uid}` (même `uid`). Supprimer son compte dans WOOB efface les données WOOB
 et ne supprime le compte de connexion que s'il ne sert pas à Foatch.

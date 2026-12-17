@@ -6,8 +6,11 @@
 // cette logique métier (séances, templates, salles…) mais remplace :
 //   - les comptes : Firebase Authentication (le même projet que Foatch, donc le même compte) ;
 //   - le stockage : Firestore, sous woob/{uid} (profil, préférences) et
-//     woob/{uid}/{gyms|plans|scheduled|sessions|shares|tickets}/{id} (un document par élément) ;
-//   - les liens de partage : woobShares/{jeton}, lisibles par quiconque a le lien.
+//     woob/{uid}/{gyms|plans|scheduled|sessions|shares}/{id} (un document par élément) ;
+//   - les liens de partage : woobShares/{jeton}, lisibles par quiconque a le lien ;
+//   - l'administration : woobTickets/{id} (demandes au support), woobCatalog/overrides
+//     (machines et exercices modifiés par un admin), woobRoles/{uid} et woobBans/{uid}.
+//     Est admin : une adresse de ADMIN_EMAILS (firebase-config.js) ou un compte promu par un admin.
 // Le build (scripts/build.mjs) le compile à la place de l'ancien fichier.
 
 import { initializeApp } from 'firebase/app';
@@ -31,7 +34,10 @@ import {
   collection,
   getDoc,
   getDocs,
+  query,
+  where,
   setDoc,
+  deleteDoc,
   updateDoc,
   writeBatch,
   serverTimestamp
@@ -39,7 +45,7 @@ import {
 // Ces deux modules restent externes : ce sont les fichiers de l'app compilée.
 import { A as ApiError, D as DEFAULT_PREFS } from './app-D0WIu3F6.js';
 import { LocalApi as DemoApi } from '../vendor/localApi-demo.js';
-import { firebaseConfig } from './firebase-config.js';
+import { firebaseConfig, ADMIN_EMAILS } from './firebase-config.js';
 
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
@@ -53,7 +59,10 @@ if (__WOOB_EMULATOR__) {
 }
 
 // Collections de l'ancienne base locale enregistrées en sous-collections Firestore.
-const COLS = ['gyms', 'plans', 'scheduled', 'sessions', 'shares', 'tickets'];
+const COLS = ['gyms', 'plans', 'scheduled', 'sessions', 'shares'];
+// Les demandes au support sont dans une collection commune, pour que l'admin les voie.
+const ALL_COLS = [...COLS, 'tickets'];
+const ADMINS = ADMIN_EMAILS.map((e) => e.trim().toLowerCase()).filter(Boolean);
 const OLD_SESSION_KEY = 'woob-demo-session';
 
 const emptyDb = () => ({
@@ -107,7 +116,7 @@ class FirebaseApi extends DemoApi {
     this.muted = false; // pas d'événement de connexion pendant l'inscription
     this.signingUp = false;
     this.pending = null; // { uid, promise } : chargement en cours
-    this.saved = { main: null, items: new Map() };
+    this.saved = { main: null, catalog: null, items: new Map() };
     this.timer = null;
     this.writing = Promise.resolve();
 
@@ -156,20 +165,33 @@ class FirebaseApi extends DemoApi {
     this.timer = null;
     this.uid = null;
     this.db = emptyDb();
-    this.saved = { main: null, items: new Map() };
+    this.saved = { main: null, catalog: null, items: new Map() };
+  }
+
+  isAdmin() {
+    return this.currentUser()?.role === 'admin';
+  }
+
+  serializeCatalog() {
+    return JSON.stringify({
+      exerciseOverrides: this.db.exerciseOverrides,
+      equipmentOverrides: this.db.equipmentOverrides,
+      officialOverrides: this.db.officialOverrides
+    });
+  }
+
+  itemRef(uid, col, id) {
+    return col === 'tickets' ? doc(fs, 'woobTickets', id) : doc(fs, 'woob', uid, col, id);
   }
 
   serializeMain() {
     const user = this.currentUser();
     if (!user) return null;
-    const { hash, salt, ...profile } = user;
+    const { hash, salt, role, disabled, completedSessions, ...profile } = user;
     return JSON.stringify({
       version: 1,
       user: profile,
-      preferences: this.db.preferences[this.uid] ?? null,
-      exerciseOverrides: this.db.exerciseOverrides,
-      equipmentOverrides: this.db.equipmentOverrides,
-      officialOverrides: this.db.officialOverrides
+      preferences: this.db.preferences[this.uid] ?? null
     });
   }
 
@@ -190,20 +212,34 @@ class FirebaseApi extends DemoApi {
 
     const ops = [];
     const main = this.serializeMain();
-    if (main && main !== this.saved.main) {
-      ops.push({ type: 'set', ref: doc(fs, 'woob', uid), data: { json: main, email: this.currentUser().email, updatedAt: serverTimestamp() } });
-      this.saved.main = main;
+    const completedSessions = this.db.sessions.filter((x) => x.ownerId === uid && x.status === 'completed').length;
+    const mainKey = `${main}|${completedSessions}`;
+    if (main && mainKey !== this.saved.main) {
+      ops.push({
+        type: 'set',
+        ref: doc(fs, 'woob', uid),
+        data: { json: main, email: this.currentUser().email, completedSessions, updatedAt: serverTimestamp() }
+      });
+      this.saved.main = mainKey;
+    }
+    if (this.isAdmin()) {
+      const catalog = this.serializeCatalog();
+      if (catalog !== this.saved.catalog) {
+        ops.push({ type: 'set', ref: doc(fs, 'woobCatalog', 'overrides'), data: { json: catalog, updatedAt: serverTimestamp() } });
+        this.saved.catalog = catalog;
+      }
     }
 
     const seen = new Set();
-    for (const col of COLS) {
+    for (const col of ALL_COLS) {
       for (const item of this.db[col]) {
-        if (item.ownerId && item.ownerId !== uid) continue;
+        if (item.ownerId && item.ownerId !== uid && !(col === 'tickets' && this.isAdmin())) continue;
         const key = `${col}/${item.id}`;
         seen.add(key);
         const json = JSON.stringify(item);
         if (this.saved.items.get(key) === json) continue;
         const data = { json, updatedAt: serverTimestamp() };
+        if (col === 'tickets') data.ownerId = item.ownerId;
         if (col === 'sessions') {
           // Champs lisibles directement (pour Foatch plus tard : calories dépensées, etc.)
           Object.assign(data, {
@@ -215,14 +251,14 @@ class FirebaseApi extends DemoApi {
             durationSec: item.durationSec ?? null
           });
         }
-        ops.push({ type: 'set', ref: doc(fs, 'woob', uid, col, item.id), data });
+        ops.push({ type: 'set', ref: this.itemRef(uid, col, item.id), data });
         this.saved.items.set(key, json);
       }
     }
     for (const key of [...this.saved.items.keys()]) {
       if (seen.has(key)) continue;
       const [col, id] = key.split('/');
-      ops.push({ type: 'delete', ref: doc(fs, 'woob', uid, col, id) });
+      ops.push({ type: 'delete', ref: this.itemRef(uid, col, id) });
       this.saved.items.delete(key);
     }
     if (!ops.length) return this.writing;
@@ -237,19 +273,31 @@ class FirebaseApi extends DemoApi {
     this.writing = Promise.all(commits).catch((e) => {
       console.error('[WOOB] enregistrement Firestore', e);
       // On oubliera ces éléments : ils seront réécrits au prochain enregistrement.
-      this.saved = { main: null, items: new Map() };
+      this.saved = { main: null, catalog: null, items: new Map() };
     });
     return this.writing;
   }
 
   async loadUser(fbUser) {
     const uid = fbUser.uid;
-    const [mainSnap, ...colSnaps] = await Promise.all([
+    const email = (fbUser.email ?? '').toLowerCase();
+    const optional = (promise) => promise.catch(() => null); // collections d'admin : absentes ou interdites
+    const [roleSnap, banSnap, catalogSnap] = await Promise.all([
+      optional(getDoc(doc(fs, 'woobRoles', uid))),
+      optional(getDoc(doc(fs, 'woobBans', uid))),
+      optional(getDoc(doc(fs, 'woobCatalog', 'overrides')))
+    ]);
+    const admin = ADMINS.includes(email) || roleSnap?.data()?.role === 'admin';
+    const ticketsQuery = admin
+      ? collection(fs, 'woobTickets')
+      : query(collection(fs, 'woobTickets'), where('ownerId', '==', uid));
+    const [mainSnap, ticketSnap, usersSnap, ...colSnaps] = await Promise.all([
       getDoc(doc(fs, 'woob', uid)),
+      optional(getDocs(ticketsQuery)),
+      admin ? optional(getDocs(collection(fs, 'woob'))) : null,
       ...COLS.map((col) => getDocs(collection(fs, 'woob', uid, col)))
     ]);
     const main = mainSnap.exists() ? JSON.parse(mainSnap.data().json) : null;
-    const email = (fbUser.email ?? '').toLowerCase();
     const db = emptyDb();
     const user = {
       displayName: email.split('@')[0].slice(0, 50),
@@ -259,17 +307,58 @@ class FirebaseApi extends DemoApi {
       sampleData: false,
       ...(main?.user ?? {}),
       id: uid,
-      email
+      email,
+      role: admin ? 'admin' : 'user',
+      disabled: Boolean(banSnap?.exists())
     };
     db.users = [user];
+    if (user.disabled) {
+      // Compte désactivé par un admin : on le déconnecte.
+      await fbSignOut(auth).catch(() => {});
+      throw new ApiError('account_disabled');
+    }
+    if (usersSnap) {
+      // Admin : liste des comptes WOOB (profil + nombre de séances terminées).
+      const roles = await optional(getDocs(collection(fs, 'woobRoles')));
+      const bans = await optional(getDocs(collection(fs, 'woobBans')));
+      const adminIds = new Set((roles?.docs ?? []).filter((d) => d.data().role === 'admin').map((d) => d.id));
+      const banned = new Set((bans?.docs ?? []).map((d) => d.id));
+      for (const d of usersSnap.docs) {
+        if (d.id === uid) continue;
+        try {
+          const other = JSON.parse(d.data().json).user ?? {};
+          const otherEmail = (d.data().email ?? other.email ?? '').toLowerCase();
+          db.users.push({
+            displayName: otherEmail.split('@')[0],
+            createdAt: nowIso(),
+            sampleData: false,
+            ...other,
+            id: d.id,
+            email: otherEmail,
+            role: adminIds.has(d.id) || ADMINS.includes(otherEmail) ? 'admin' : 'user',
+            disabled: banned.has(d.id),
+            completedSessions: d.data().completedSessions ?? 0
+          });
+        } catch {
+          /* profil illisible : ignoré */
+        }
+      }
+    }
     db.preferences[uid] = main?.preferences ?? { ...DEFAULT_PREFS, locale: guessLocale() };
-    db.exerciseOverrides = main?.exerciseOverrides ?? {};
-    db.equipmentOverrides = main?.equipmentOverrides ?? {};
-    db.officialOverrides = main?.officialOverrides ?? {};
+    let catalog = {};
+    try {
+      catalog = catalogSnap?.exists() ? JSON.parse(catalogSnap.data().json) : {};
+    } catch {
+      /* catalogue illisible : celui de l'app */
+    }
+    db.exerciseOverrides = catalog.exerciseOverrides ?? {};
+    db.equipmentOverrides = catalog.equipmentOverrides ?? {};
+    db.officialOverrides = catalog.officialOverrides ?? {};
 
     const items = new Map();
-    COLS.forEach((col, i) => {
-      for (const d of colSnaps[i].docs) {
+    const snaps = [...colSnaps, ticketSnap];
+    ALL_COLS.forEach((col, i) => {
+      for (const d of snaps[i]?.docs ?? []) {
         try {
           const raw = d.data().json;
           db[col].push(JSON.parse(raw));
@@ -282,7 +371,12 @@ class FirebaseApi extends DemoApi {
 
     this.db = db;
     this.uid = uid;
-    this.saved = { main: main ? this.serializeMain() : null, items };
+    const completed = db.sessions.filter((x) => x.ownerId === uid && x.status === 'completed').length;
+    this.saved = {
+      main: main ? `${this.serializeMain()}|${completed}` : null,
+      catalog: this.serializeCatalog(),
+      items
+    };
     if (!main) this.save(); // premier passage sur WOOB avec ce compte (ex. compte créé dans Foatch)
   }
 
@@ -297,11 +391,17 @@ class FirebaseApi extends DemoApi {
     }
     if (this.uid === fbUser.uid) return Promise.resolve();
     if (this.pending?.uid === fbUser.uid) return this.pending.promise;
-    const promise = this.loadUser(fbUser).then(() => {
-      if (this.pending?.promise === promise) this.pending = null;
-      const u = this.currentUser();
-      this.emit({ userId: u.id, email: u.email });
-    });
+    const promise = this.loadUser(fbUser).then(
+      () => {
+        if (this.pending?.promise === promise) this.pending = null;
+        const u = this.currentUser();
+        this.emit({ userId: u.id, email: u.email });
+      },
+      (e) => {
+        if (this.pending?.promise === promise) this.pending = null;
+        throw e;
+      }
+    );
     this.pending = { uid: fbUser.uid, promise };
     return promise;
   }
@@ -337,7 +437,8 @@ class FirebaseApi extends DemoApi {
       delete user.hash;
       delete user.salt;
       user.id = uid;
-      for (const col of COLS) for (const item of this.db[col]) if (item.ownerId === oldId) item.ownerId = uid;
+      for (const col of ALL_COLS) for (const item of this.db[col]) if (item.ownerId === oldId) item.ownerId = uid;
+      if (ADMINS.includes(user.email)) user.role = 'admin';
       this.db.preferences = { [uid]: this.db.preferences[oldId] };
       try {
         localStorage.removeItem(OLD_SESSION_KEY);
@@ -351,6 +452,11 @@ class FirebaseApi extends DemoApi {
       this.signingUp = false;
     }
     this.save();
+    if (this.isAdmin()) {
+      // Admin : charge aussi les comptes, les tickets et le catalogue communs.
+      await this.flush();
+      await this.loadUser(cred.user).catch((e) => console.error('[WOOB] chargement admin', e));
+    }
     this.emit({ userId: this.uid, email: this.currentUser().email });
     return { needsConfirmation: false };
   }
@@ -413,6 +519,7 @@ class FirebaseApi extends DemoApi {
         snap.docs.forEach((d) => refs.push(d.ref));
       }
       this.db.shares.forEach((s) => refs.push(doc(fs, 'woobShares', s.token)));
+      this.db.tickets.filter((t) => t.ownerId === uid).forEach((t) => refs.push(doc(fs, 'woobTickets', t.id)));
       for (let i = 0; i < refs.length; i += 400) {
         const batch = writeBatch(fs);
         refs.slice(i, i + 400).forEach((r) => batch.delete(r));
@@ -492,6 +599,59 @@ class FirebaseApi extends DemoApi {
     return { status: 'ok', plan: clone({ ...plan, expiresAt: data.expiresAt }) };
   }
 }
+
+// ----- Support et administration ---------------------------------------------------------
+
+FirebaseApi.prototype.createTicket = async function createTicket(input) {
+  const id = await DemoApi.prototype.createTicket.call(this, input);
+  const ticket = this.db.tickets.find((t) => t.id === id);
+  if (ticket) ticket.ownerEmail = this.currentUser().email;
+  this.save();
+  return id;
+};
+
+FirebaseApi.prototype.adminListUsers = async function adminListUsers() {
+  this.requireAdmin();
+  return this.db.users.map((u) => ({
+    id: u.id,
+    email: u.email,
+    displayName: u.displayName,
+    role: u.role,
+    disabled: u.disabled,
+    createdAt: u.createdAt,
+    sessionCount:
+      u.id === this.uid
+        ? this.db.sessions.filter((x) => x.ownerId === u.id && x.status === 'completed').length
+        : u.completedSessions ?? 0
+  }));
+};
+
+FirebaseApi.prototype.adminListTickets = async function adminListTickets() {
+  this.requireAdmin();
+  return clone(
+    this.db.tickets
+      .map((t) => ({ ...t, ownerEmail: t.ownerEmail ?? this.db.users.find((u) => u.id === t.ownerId)?.email ?? '—' }))
+      .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+  );
+};
+
+FirebaseApi.prototype.adminSetRole = async function adminSetRole(userId, role) {
+  const target = this.db.users.find((u) => u.id === userId);
+  if (target && role !== 'admin' && ADMINS.includes(target.email)) throw new ApiError('forbidden'); // admin par config
+  await DemoApi.prototype.adminSetRole.call(this, userId, role);
+  const ref = doc(fs, 'woobRoles', userId);
+  await (role === 'admin' ? setDoc(ref, { role: 'admin', updatedAt: serverTimestamp() }) : deleteDoc(ref)).catch((e) => {
+    throw mapAuthError(e);
+  });
+};
+
+FirebaseApi.prototype.adminSetDisabled = async function adminSetDisabled(userId, disabled) {
+  await DemoApi.prototype.adminSetDisabled.call(this, userId, disabled);
+  const ref = doc(fs, 'woobBans', userId);
+  await (disabled ? setDoc(ref, { at: serverTimestamp() }) : deleteDoc(ref)).catch((e) => {
+    throw mapAuthError(e);
+  });
+};
 
 export { FirebaseApi as LocalApi };
 export const DEMO_ADMIN_EMAIL = '';

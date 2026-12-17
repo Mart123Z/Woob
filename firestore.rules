@@ -26,9 +26,20 @@ service cloud.firestore {
     }
 
     // ---------- WOOB ----------
+    // Admin WOOB : une adresse de la liste ci-dessous (la même que ADMIN_EMAILS dans
+    // src/firebase-config.js), ou un compte promu depuis l'espace admin (woobRoles).
+    function isWoobAdmin() {
+      return request.auth != null && (
+        request.auth.token.email in ['ADMIN_EMAIL_A_REMPLIR']
+        || (exists(/databases/$(database)/documents/woobRoles/$(request.auth.uid))
+            && get(/databases/$(database)/documents/woobRoles/$(request.auth.uid)).data.role == 'admin'));
+    }
+
     // Profil, préférences, salles, templates, planning, séances : seulement leur propriétaire.
+    // L'admin peut lire les profils (liste des comptes), pas le contenu des séances.
     match /woob/{uid} {
       allow read, write: if request.auth != null && request.auth.uid == uid;
+      allow read: if isWoobAdmin();
 
       match /{collection}/{itemId} {
         allow read, write: if request.auth != null && request.auth.uid == uid;
@@ -44,6 +55,29 @@ service cloud.firestore {
       allow update: if request.auth != null && resource.data.uid == request.auth.uid
                     && request.resource.data.uid == request.auth.uid;
       allow delete: if request.auth != null && resource.data.uid == request.auth.uid;
+    }
+
+    // Demandes au support : l'auteur voit et écrit les siennes, l'admin voit et répond à toutes.
+    match /woobTickets/{ticketId} {
+      allow read, update, delete: if request.auth != null
+        && (resource.data.ownerId == request.auth.uid || isWoobAdmin());
+      allow create: if request.auth != null && request.resource.data.ownerId == request.auth.uid;
+    }
+
+    // Machines et exercices modifiés par l'admin : lisibles par tous les comptes.
+    match /woobCatalog/{docId} {
+      allow read: if request.auth != null;
+      allow write: if isWoobAdmin();
+    }
+
+    // Rôles et comptes désactivés : gérés par l'admin, chacun peut lire le sien.
+    match /woobRoles/{uid} {
+      allow read: if request.auth != null && (request.auth.uid == uid || isWoobAdmin());
+      allow write: if isWoobAdmin();
+    }
+    match /woobBans/{uid} {
+      allow read: if request.auth != null && (request.auth.uid == uid || isWoobAdmin());
+      allow write: if isWoobAdmin();
     }
   }
 }
