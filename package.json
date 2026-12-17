@@ -8,7 +8,8 @@
     "preview": "npx --yes serve dist -l 5173"
   },
   "dependencies": {
-    "firebase": "^13.5.1"
+    "firebase": "^13.5.1",
+    "three": "^0.187.0"
   },
   "devDependencies": {
     "esbuild": "^0.27.0"

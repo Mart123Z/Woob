@@ -46,6 +46,7 @@ import {
 import { A as ApiError, D as DEFAULT_PREFS } from './app-D0WIu3F6.js';
 import { LocalApi as DemoApi } from '../vendor/localApi-demo.js';
 import { firebaseConfig, ADMIN_EMAILS } from './firebase-config.js';
+import { EXTRA_EQUIPMENT, EXTRA_EXERCISES } from './catalog-extra.js';
 
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
@@ -142,6 +143,20 @@ class FirebaseApi extends DemoApi {
       document.addEventListener('visibilitychange', flushNow);
       window.addEventListener('pagehide', () => this.flush());
     }
+  }
+
+  // ----- Catalogue : machines et exercices ajoutés ---------------------------------------
+
+  equipmentMap() {
+    const map = super.equipmentMap();
+    for (const e of EXTRA_EQUIPMENT) if (!map.has(e.id)) map.set(e.id, e);
+    return map;
+  }
+
+  exercisesMap() {
+    const map = super.exercisesMap();
+    for (const e of EXTRA_EXERCISES) if (!map.has(e.id)) map.set(e.id, e);
+    return map;
   }
 
   // ----- Base locale en mémoire -------------------------------------------------------
@@ -301,8 +316,6 @@ class FirebaseApi extends DemoApi {
     const db = emptyDb();
     const user = {
       displayName: email.split('@')[0].slice(0, 50),
-      role: 'user',
-      disabled: false,
       createdAt: fbUser.metadata?.creationTime ? new Date(fbUser.metadata.creationTime).toISOString() : nowIso(),
       sampleData: false,
       ...(main?.user ?? {}),
