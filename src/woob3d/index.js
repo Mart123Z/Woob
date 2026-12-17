@@ -111,15 +111,33 @@ function frameCamera(camera, bounds, dir, margin = 1.08) {
 
 // ----- Exercice : bonhomme animé ------------------------------------------------------------
 
+// Angle de vue de départ : de trois quarts face, sauf quand ça cache le geste.
+const VIEWS = {
+  quad_stretch: [-0.2, 0.35, 1.4], // le pied tenu dans le dos se voit de côté
+  legs_up_wall: [-0.9, 0.5, 1.1] // le mur derrière les jambes, pas devant
+};
+function viewDir(kind, item) {
+  if (kind !== 'exercise') return new THREE.Vector3(1.15, 0.62, 1.35);
+  return new THREE.Vector3(...(VIEWS[item.pose] ?? [0.75, 0.42, 1.25]));
+}
+
 function exerciseModel(exercise) {
-  const motion = getMotion(exercise.pose);
+  let motion = getMotion(exercise.pose);
+  // Adducteurs : même machine que les abducteurs, mouvement inverse (on serre les cuisses).
+  if ((exercise.equipment ?? []).includes('hip-adduction-machine')) motion = { ...motion, A: motion.B, B: motion.A };
   const JB0 = solvePose(motion.B);
   const anchors = { H: JB0.H, H2: JB0.H2, F: JB0.F, F2: JB0.F2, S: JB0.S, K: JB0.K, P: JB0.P };
   const frame = (u) => {
     const p = blendPose(motion.A, motion.B, u, motion.follow);
     const free = solvePose(p);
     const J = solvePose(p);
-    return constrain(J, anchors, motion.root, motion.ik, free);
+    const out = constrain(J, anchors, motion.root, motion.ik, free);
+    // Étirement des quadriceps : la main tient vraiment le pied replié.
+    if (exercise.pose === 'quad_stretch') {
+      const k = out.F.y > out.F2.y ? '' : '2';
+      constrain(out, { ['H' + k]: out['F' + k].clone().add(new THREE.Vector3(-1.5, 0.5, 0)) }, null, ['H' + k], null);
+    }
+    return out;
   };
   // Sol : sous le point le plus bas du mouvement.
   const R = { T: 1.9, F: 2.6, H: 2.3, K: 3.9, P: 5, S: 6, head: 6, E: 2.9 };
@@ -136,7 +154,7 @@ function exerciseModel(exercise) {
     if (p.k === 'wheel') floorY = Math.min(floorY, -p.y - p.r);
   }
   const figure = new Figure({ primary: exercise.primary ?? [], secondary: exercise.secondary ?? [] });
-  const props = buildProps({ props: motion.props, motion: { ...motion }, exercise, floorY, framesJ: { B: frame(1) } });
+  const props = buildProps({ props: motion.props, motion: { ...motion }, exercise, floorY, framesJ: { A: frame(0), B: frame(1) } });
   const group = new THREE.Group();
   group.add(figure.group, props.statics);
 
@@ -222,7 +240,7 @@ export function mount(el, kind, item, onReady) {
   const scene = baseScene(renderer, model.bounds, model.floorY);
   scene.add(model.group);
   const camera = new THREE.PerspectiveCamera(30, 1, 1, 2000);
-  const dir = kind === 'exercise' ? new THREE.Vector3(0.75, 0.42, 1.25) : new THREE.Vector3(1.15, 0.62, 1.35);
+  const dir = viewDir(kind, item);
   const controls = new OrbitControls(camera, canvas);
   controls.enableDamping = true;
   controls.enablePan = false;
@@ -327,7 +345,7 @@ export function renderStill(kind, item, { size = 192, u = 1 } = {}) {
   const scene = baseScene(thumbRenderer, model.bounds, model.floorY);
   scene.add(model.group);
   const camera = new THREE.PerspectiveCamera(30, 1, 1, 2000);
-  const dir = kind === 'exercise' ? new THREE.Vector3(0.75, 0.42, 1.25) : new THREE.Vector3(1.15, 0.62, 1.35);
+  const dir = viewDir(kind, item);
   frameCamera(camera, model.bounds, dir, 1.0);
   thumbRenderer.render(scene, camera);
   const url = thumbRenderer.domElement.toDataURL('image/png');

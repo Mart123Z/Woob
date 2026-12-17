@@ -106,9 +106,12 @@ export function buildProps({ props, motion, exercise, floorY, framesJ }) {
         }
         break;
       }
-      case 'wall':
-        statics.add(box([1.5, 110, 80], [p.x + 0.75, floorY + 55, 0], MAT.wall, 0.2));
+      case 'wall': {
+        // Jambes contre le mur : le mur se place juste derrière elles.
+        const x = exercise?.pose === 'legs_up_wall' ? Math.max(BJ.F.x, BJ.K.x, BJ.Hp.x) + 3.6 : p.x;
+        statics.add(box([1.5, 110, 80], [x + 0.75, floorY + 55, 0], MAT.wall, 0.2));
         break;
+      }
       case 'cable': {
         hasCable = true;
         const A = P2(...p.from);
@@ -236,6 +239,77 @@ export function buildProps({ props, motion, exercise, floorY, framesJ }) {
       statics.add(line);
       dynamic.push((J) => retube(line, J[h], J[f]));
     }
+  }
+
+  // ----- Machine de l'exercice autour du bonhomme (quand le schéma 2D ne la montre pas) -----
+  const AJ = framesJ.A ?? BJ;
+  const UP = V(0, 1, 0);
+  // Pièce rembourrée qui suit un segment du corps (dos, épaules).
+  const segPad = (size, fn) => {
+    const m = box(size, [0, 0, 0], MAT.pad, 1.4);
+    statics.add(m);
+    dynamic.push((J) => {
+      const { pos, dir } = fn(J);
+      m.position.copy(pos);
+      m.quaternion.setFromUnitVectors(UP, dir.normalize());
+    });
+    return m;
+  };
+  const shoulderPads = (dy = 3.4) => {
+    for (const k of ['Sh', 'Sh2']) {
+      const m = box([7, 3, 6], [0, 0, 0], MAT.pad, 1.2);
+      follow(m, k, V(-0.5, dy, 0));
+    }
+  };
+  if (eq.has('smith-machine')) {
+    // Glissières verticales aux deux bouts de la barre.
+    const x = (AJ.H.x + AJ.H2.x + BJ.H.x + BJ.H2.x) / 4;
+    const top = Math.max(AJ.H.y, BJ.H.y) + 34;
+    for (const z of [-31, 31]) {
+      statics.add(tube([x, floorY, z], [x, top, z], 1.5, MAT.chrome), box([12, 1.6, 6], [x, floorY + 0.8, z], MAT.frame, 0.3));
+      statics.add(tube([x - 8, floorY, z * 1.06], [x - 8, top, z * 1.06], 1.8));
+    }
+    statics.add(tube([x - 8, top, -33], [x - 8, top, 33], 1.8));
+  }
+  if (eq.has('hack-squat')) {
+    // Dossier qui glisse sur deux rails inclinés, épaulières, plateau sous les pieds.
+    const back = (J) => {
+      const s = mid(J.Sh, J.Sh2);
+      const dir = s.clone().sub(J.P);
+      const n = V(-dir.y, dir.x, 0).normalize(); // vers le dos
+      if (n.x > 0) n.multiplyScalar(-1);
+      return { pos: J.P.clone().lerp(s, 0.5).add(n.multiplyScalar(5.6)), dir };
+    };
+    segPad([3, 30, 14], back);
+    shoulderPads(3.6);
+    const f = mid(BJ.F, BJ.F2);
+    statics.add(box([20, 2, 30], [f.x + 2, floorY + 1, 0], MAT.frame, 0.4, [0, 0, 12]));
+    const pA = back(AJ).pos, pB = back(BJ).pos;
+    const d = pB.clone().sub(pA).normalize();
+    const r0 = pA.clone().sub(d.clone().multiplyScalar(18)), r1 = pB.clone().add(d.clone().multiplyScalar(26));
+    for (const z of [-9, 9]) {
+      statics.add(tube([r0.x - 2.5, Math.max(r0.y, floorY + 1), z], [r1.x - 2.5, r1.y, z], 1.3, MAT.chrome));
+      statics.add(tube([r1.x - 2.5, floorY, z], [r1.x - 2.5, r1.y, z], 1.6));
+    }
+  }
+  if (eq.has('calf-raise-machine')) {
+    shoulderPads(3.4);
+    const x = (BJ.Sh.x + BJ.Sh2.x) / 2 - 6;
+    for (const z of [-13, 13]) {
+      const post = tube(V(0, 0, 0), V(0, 1, 0), 1.6);
+      statics.add(post);
+      dynamic.push((J) => retube(post, V(x, floorY, z), V(x, J.Sh.y + 4, z)));
+    }
+    statics.add(box([30, 1.6, 34], [x + 6, floorY + 0.8, 0], MAT.frame, 0.3));
+  }
+  if (eq.has('assisted-pullup-machine')) {
+    // Plateau sous les genoux, porté par une colonne : il aide à remonter.
+    const kp = box([10, 2.4, 24], [0, 0, 0], MAT.pad, 1);
+    follow(kp, 'K', V(0, -4.4, -BJ.K.z));
+    const col = tube(V(0, 0, 0), V(0, 1, 0), 1.8);
+    statics.add(col);
+    dynamic.push((J) => retube(col, V(J.K.x - 6, floorY, 0), V(J.K.x - 6, J.K.y - 5, 0)));
+    statics.add(box([30, 1.6, 40], [BJ.K.x, floorY + 0.8, 0], MAT.frame, 0.3));
   }
   return { statics, update: (J) => dynamic.forEach((fn) => fn(J)) };
 }
